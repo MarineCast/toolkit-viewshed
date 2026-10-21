@@ -223,138 +223,14 @@ def target_domain_polygon(runtime: Any) -> Any:
     shared = domain_polygons_from_raw(runtime.raw_config, runtime.projected_crs)
     if shared is not None:
         return shared[0]
-    source_polygon = box(*runtime.bbox_wgs84)
-    viewshed = runtime.raw_config.get("viewshed", {}) or {}
-    max_distance_m = float(viewshed.get("max_distance_m", 30_000.0))
-    aoi_margin_m = float(viewshed.get("aoi_margin_m", 1_000.0))
-    buffer_m = max_distance_m + aoi_margin_m
-    if not math.isfinite(buffer_m) or buffer_m < 0:
-        raise ValueError("viewshed.max_distance_m + aoi_margin_m must be finite and >= 0")
-    if buffer_m == 0:
-        return source_polygon
 
-    projected = gpd.GeoSeries([source_polygon], crs=CRS_WGS84).to_crs(runtime.projected_crs)
-    return (
-        gpd.GeoSeries(projected.buffer(buffer_m), crs=runtime.projected_crs)
-        .to_crs(CRS_WGS84)
-        .iloc[0]
-    )
+    from ...config.shared_study import runtime_memberships
 
-
-def load_land_water_domains(
-    runtime: Any,
-    *,
-    extent: str = "source",
-) -> DomainGeometries:
-    if extent not in {"source", "target"}:
-        raise ValueError("extent must be 'source' or 'target'")
-    paths_cfg = runtime.raw_config.get("paths", {}) or {}
-    bbox_polygon = (
-        source_domain_polygon(runtime) if extent == "source" else target_domain_polygon(runtime)
-    )
-    bbox_gdf = gpd.GeoDataFrame({"name": ["bbox"]}, geometry=[bbox_polygon], crs=CRS_WGS84)
-
-    water_path_value = paths_cfg.get("water_polygon_path")
-    water_path = (
-        resolve_existing_or_relative_path(water_path_value, runtime.config_dir)
-        if water_path_value
-        else seascape_water_polygon_path()
-    )
-    shared_mode = "marinecast_study" in runtime.raw_config
-    water_union, water_source = _load_optional_clipped_union(
-        water_path,
-        bbox_gdf=bbox_gdf,
-        label="Water",
-    )
-    if shared_mode:
-        from ...config.reporting import load_reporting_support
-
-        support = load_reporting_support(runtime.raw_config, runtime.projected_crs)
-        if extent == "target":
-            water_union = support.reporting_water
-            water_source = str(support.mask_path)
-
-    land_path_value = paths_cfg.get("land_polygon_path")
-    land_source_path: Path | None = None
-    if land_path_value:
-        land_source_path = resolve_existing_or_relative_path(land_path_value, runtime.config_dir)
-    else:
-        try:
-            land_source_path = _natural_earth_land_path(overwrite=False)
-        except Exception as exc:
-            LOGGER.warning("Could not load Natural Earth land polygons: %s", exc)
-            land_source_path = None
-
-    land_union, land_source = _load_optional_clipped_union(
-        land_source_path,
-        bbox_gdf=bbox_gdf,
-        label="Land",
-    )
-
-    if shared_mode:
-        if not water_path.is_file() or land_source_path is None or not land_source_path.is_file():
-            raise ValueError(
-                "Shared study requires explicit marine-water and land geometry; no fallback"
-            )
-        # Readable, declared geometry can have an empty intersection in this
-        # extent. An all-water target rectangle may have land observers outside.
-        land_union = Polygon() if land_union is None else land_union
-        water_union = Polygon() if water_union is None else water_union
-    if water_union is None and land_union is None:
-        raise FileNotFoundError(
-            "Could not build land/water domains. Provide paths.water_polygon_path, "
-            "paths.land_polygon_path, or allow Natural Earth land cache/download."
+    shared = runtime_memberships(runtime.raw_config)
+    if shared is not None:
+        return (
+            gpd.read_parquet(shared["water_reporting"]["mask_path"])
+            .to_crs(4326)
+            .geometry.union_all()
         )
 
-    if water_union is None:
-        water_domain = safe_polygonal_difference(
-            bbox_polygon,
-            land_union,
-            label="water domain as bbox minus land",
-        )
-        water_source = "bbox_minus_land"
-    else:
-        water_domain = safe_polygonal_intersection(
-            water_union,
-            bbox_polygon,
-            label="canonical water clipped to bbox",
-        )
-
-    if land_union is None:
-        land_domain = safe_polygonal_difference(
-            bbox_polygon,
-            water_domain,
-            label="land domain as bbox minus water",
-        )
-        land_source = "bbox_minus_water"
-    elif shared_mode:
-        land_domain = (
-            Polygon()
-            if land_union.is_empty
-            else safe_polygonal_intersection(
-                land_union, bbox_polygon, label="shared explicit land support"
-            )
-        )
-    else:
-        land_domain = _land_domain_geometry(bbox_polygon, land_union, water_union)
-
-    if land_domain.is_empty and not shared_mode:
-        raise ValueError("Land domain is empty after clipping/intersection.")
-    if water_domain.is_empty:
-        raise ValueError("Water domain is empty after clipping/intersection.")
-
-    return DomainGeometries(
-        bbox_polygon=bbox_polygon,
-        land_domain=land_domain,
-        water_domain=water_domain,
-        land_source=land_source,
-        water_source=water_source,
-    )
-
-
-def _build_centroid_lookup(cells: Sequence[str]) -> pd.DataFrame:
-    rows = []
-    for cell in cells:
-        lat, lon = h3_cell_latlon(cell)
-        rows.append((cell, lat, lon))
-    return pd.DataFrame(rows, columns=["h3", "lat", "lon"]).set_index("h3")
