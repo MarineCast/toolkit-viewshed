@@ -26,6 +26,11 @@ def _stable_element_ids(element: Any, prefix: str) -> None:
         _stable_element_ids(child, f"{prefix}/{index}")
 
 
+def export_component_map(app: AppConfig, *, source_type: str, factor: str = "static") -> Path:
+    """Export a single target-support map."""
+    return export_component_maps(app, source_type=source_type, factors=(factor,))[factor]
+
+
 def export_component_maps(
     app: AppConfig, *, source_type: str, factors: tuple[str, ...] | None = None
 ) -> dict[str, Path]:

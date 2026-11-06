@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from viewshed_toolkit._internal.artifacts import ArtifactRef, RunManifest, checksum_path
 from viewshed_toolkit._internal.artifacts.checksums import checksum_unchanged_file
@@ -56,7 +56,7 @@ def _numerical_algorithm_identity(stages: Iterable[str]) -> dict[str, str]:
     if selected.intersection({"terrain-weight", "build-dual-surface-canopy-weights"}):
         from ..config import loader
         from ..prepare.area import domains, geometry, raster_stack
-        from ..weights.terrain import gdal, pixel_index
+        from ..weights.terrain import gdal, land_mask, pixel_index
 
         versions.update(
             source_sampling=loader.SOURCE_SAMPLING_ALGORITHM_VERSION,
@@ -68,7 +68,7 @@ def _numerical_algorithm_identity(stages: Iterable[str]) -> dict[str, str]:
             canonical_raster_stack=raster_stack.CANONICAL_RASTER_STACK_ALGORITHM_VERSION,
             h3_geometry=geometry.H3_GEOMETRY_ALGORITHM_VERSION,
             domain_geometry=domains.DOMAIN_GEOMETRY_ALGORITHM_VERSION,
-            water_land_exclusion=gdal.LAND_EXCLUSION_ALGORITHM_VERSION,
+            water_land_exclusion=land_mask.LAND_EXCLUSION_ALGORITHM_VERSION,
         )
     if "build-dual-surface-canopy-weights" in selected:
         from ..prepare.elevation import canopy
@@ -222,7 +222,11 @@ def _run_input_fingerprints(app: AppConfig, stages: Iterable[str]) -> dict[str, 
         app.paths.land_h3_path,
         app.paths.source_cells_path,
     )
-    physical = (*geometry, app.paths.regional_dem_path, app.paths.canopy_height_path)
+    physical: tuple[Path, ...] = (
+        *geometry,
+        app.paths.regional_dem_path,
+        app.paths.canopy_height_path,
+    )
     if app.source_type == "land" and app.paths.marine_water_mask_path is not None:
         physical = (*physical, app.paths.marine_water_mask_path)
     weights = (
@@ -426,7 +430,7 @@ def _process(request: ViewshedRequest) -> StageResult:
                 "stages with overwrite=True and use a new run_id; resume/force cannot "
                 f"certify existing stage caches: {manifest_path}"
             )
-        if request.resume and not request.force and tuple(request.stages) == STAGES:
+        if request.resume and tuple(request.stages) == STAGES:
             from ..finalize.final_artifacts import validate_static_viewability_outputs
 
             validate_static_viewability_outputs(request.config)

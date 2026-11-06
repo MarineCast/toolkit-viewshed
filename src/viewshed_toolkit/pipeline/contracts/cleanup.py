@@ -45,7 +45,7 @@ def static_cleanup_preserve_paths(config_path: str | Path, paths: FinalArtifactP
             preserve.add(path.resolve())
             if path.is_file():
                 preserve.update(p.resolve() for p in metadata_sidecars_for(path) if p.exists())
-                for suffix in (".json", ".source.json", ".metadata.json"):
+                for suffix in (".json", ".source.json", ".metadata.json", ".producer.json"):
                     sidecar = path.with_suffix(path.suffix + suffix)
                     if sidecar.exists():
                         preserve.add(sidecar.resolve())
@@ -72,6 +72,7 @@ def static_cleanup_preserve_paths(config_path: str | Path, paths: FinalArtifactP
         for asset in dataset.get("assets", []) or []:
             if "://" not in str(asset):
                 keep(resolve_existing_or_relative_path(asset, config_dir))
+    keep(paths.land_static_weights.parent / "viewshed-generation.json")
     if policy == "retain_reusable":
         for path in paths.all_final_paths().values():
             keep(path)
@@ -134,6 +135,7 @@ def _known_final_preserve_set(paths: FinalArtifactPaths) -> set[Path]:
     for path in paths.all_final_paths().values():
         preserve.add(path.resolve())
         preserve.update(candidate.resolve() for candidate in metadata_sidecars_for(path))
+        preserve.add(path.with_suffix(path.suffix + ".producer.json").resolve())
     return preserve
 
 

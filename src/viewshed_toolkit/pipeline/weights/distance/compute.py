@@ -429,8 +429,13 @@ def build_distance_weight_partitions_from_lookup(
     source_type = _validate_source_type(source_type)
     from ...contracts.lineage import factor_contract, record_factor, validate_factor
 
-    contract = factor_contract(
-        runtime.raw_config, runtime.config_path.parent, source_type, "distance"
+    producer_contract = factor_contract(
+        runtime.raw_config,
+        runtime.config_path.parent,
+        source_type,
+        "distance",
+        distance_config=cfg,
+        lookup_path=lookup_path,
     )
     if start < 0:
         raise ValueError("start must be >= 0")
@@ -484,24 +489,21 @@ def build_distance_weight_partitions_from_lookup(
         global_source_start = int(start) + int(source_start)
         global_source_stop = global_source_start + len(source_chunk)
         global_chunk_number = global_source_start // int(cfg.source_chunk_size)
-        contract = _distance_partition_contract(
+        partition_contract = _distance_partition_contract(
             cfg,
             max_distance_km=max_distance_km,
             lookup_checksum=lookup_checksum,
             source_type=source_type,
             source_cells=source_chunk,
         )
-        out_path = _partition_path(paths, contract)
-
-        if out_path.exists() and not cfg.overwrite:
-            validate_factor(out_path, contract)
-            existing_schema = tuple(pl.scan_parquet(str(out_path)).collect_schema().names())
-            if existing_schema != DISTANCE_OUTPUT_SCHEMA:
-                raise ValueError(
-                    "Existing distance partition has stale schema. "
-                    f"Expected {list(DISTANCE_OUTPUT_SCHEMA)}; found {list(existing_schema)}. "
-                    f"Rerun with --overwrite: {out_path}"
-                )
+        out_path = _partition_path(paths, partition_contract)
+        reusable = not cfg.overwrite and _partition_cache_matches(out_path, partition_contract)
+        if reusable:
+            try:
+                validate_factor(out_path, producer_contract)
+            except ValueError:
+                reusable = False
+        if reusable:
             stats = _partition_manifest_stats(out_path)
             status = "skipped_existing"
         else:
@@ -520,27 +522,20 @@ def build_distance_weight_partitions_from_lookup(
             atomic_sink_parquet(
                 out_lf.sort(["source_h3", "target_h3"]),
                 out_path,
-                metadata={"distance_partition_contract": json.dumps(contract, sort_keys=True)},
+                metadata={
+                    "distance_partition_contract": json.dumps(partition_contract, sort_keys=True)
+                },
             )
             if checksum_unchanged_file(lookup_path) != lookup_checksum:
                 raise ValueError("Lookup changed during distance partition construction")
             atomic_write_json(
                 out_path.with_suffix(".parquet.json"),
-                {"contract": contract, "output_checksum": checksum_path(out_path)},
+                {"contract": partition_contract, "output_checksum": checksum_path(out_path)},
                 overwrite=True,
             )
             stats = _partition_manifest_stats(out_path)
             status = "ok"
-            if (
-                factor_contract(
-                    runtime.raw_config, runtime.config_path.parent, source_type, "distance"
-                )
-                != contract
-            ):
-                raise ValueError(
-                    "Producer inputs changed during distance stage; rebuild build-distance-weights"
-                )
-            record_factor(out_path, contract)
+            record_factor(out_path, producer_contract)
 
         manifest_rows.append(
             {
@@ -656,6 +651,8 @@ def combine_distance_weight_partitions(
     partition_paths: Sequence[Path] | None = None,
     source_type: str = "land",
 ) -> dict[str, Any]:
+    from ...contracts.lineage import factor_contract, validate_factor
+
     source_type = _validate_source_type(source_type)
     parts, partition_checksums = _verified_distance_partitions(
         runtime, cfg, source_type=source_type, partition_paths=partition_paths
@@ -670,8 +667,23 @@ def combine_distance_weight_partitions(
         "distance_weights", source_type=source_type
     )
     if not cfg.overwrite and _partition_cache_matches(output_path, contract):
-        row_count = int(pl.scan_parquet(output_path).select(pl.len()).collect().item())
-        return {"path": output_path, "row_count": row_count, "source_type": source_type}
+        producer_contract = factor_contract(
+            runtime.raw_config,
+            runtime.config_path.parent,
+            source_type,
+            "distance",
+            distance_config=cfg,
+        )
+        try:
+            receipt = validate_factor(output_path, producer_contract)
+        except ValueError:
+            pass
+        else:
+            return {
+                "path": output_path,
+                "row_count": int(receipt["evaluated_pair_count"]),
+                "source_type": source_type,
+            }
 
     LOGGER.info(
         "Materializing compact %s-source distance weights from %d partition(s)",
@@ -683,6 +695,7 @@ def combine_distance_weight_partitions(
         runtime.config_path,
         overwrite=True,
         source_type=source_type,
+        distance_config=cfg,
     )
     atomic_write_json(
         output_path.with_suffix(".parquet.json"),

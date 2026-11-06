@@ -213,10 +213,13 @@ def test_complete_service_resume_preserves_post_cleanup_state(isolated_service, 
     monkeypatch.setattr(
         final_artifacts, "cleanup_viewshed_dir_to_static_outputs", lambda _config: lookup.unlink()
     )
+    validated = []
+    monkeypatch.setattr(final_artifacts, "validate_static_viewability_outputs", validated.append)
     request = replace(fixture.request, stages=service.STAGES)
     service.process(request)
     assert not lookup.exists()
     assert service.process(replace(request, resume=True)).skipped
+    assert validated == [request.config]
     assert len(fixture.calls) == 1
     fixture.source.write_bytes(b"updated source geometry")
     with pytest.raises(ValueError, match="input provenance"):
@@ -314,13 +317,18 @@ def distance_fixture(tmp_path: Path, monkeypatch):
         config_path=tmp_path / "config.yaml",
     )
     monkeypatch.setattr(compute, "distance_weight_paths", lambda *_args: paths)
+    from viewshed_toolkit.pipeline.finalize import final_artifacts
+
+    artifacts = SimpleNamespace(
+        source_target_lookup=lookup,
+        weights_path=lambda *_args, **_kwargs: paths.final_weights_path,
+    )
+    monkeypatch.setattr(compute, "final_artifact_paths", lambda _path: artifacts)
+    monkeypatch.setattr(final_artifacts, "final_artifact_paths", lambda _path: artifacts)
+    monkeypatch.setattr(final_artifacts, "load_yaml", lambda _path: (runtime.raw_config, tmp_path))
     monkeypatch.setattr(
-        compute,
-        "final_artifact_paths",
-        lambda _path: SimpleNamespace(
-            source_target_lookup=lookup,
-            weights_path=lambda *_args, **_kwargs: paths.final_weights_path,
-        ),
+        "viewshed_toolkit.pipeline.contracts.lineage.final_artifact_paths_from_raw",
+        lambda *_args: artifacts,
     )
     config = DistanceWeightConfig(selected_model="exponential", exponential_lambda_km=8.0)
 
@@ -405,12 +413,12 @@ def test_distance_combine_revalidates_partitions_and_refreshes_stale_final(
     fixture = distance_fixture
     writes = []
 
-    def materialize(parts, config_path, *, overwrite, source_type):
-        writes.append(overwrite)
-        assert overwrite
-        result = pl.concat([pl.read_parquet(path) for path in parts])
-        result.write_parquet(fixture.paths.final_weights_path)
-        return fixture.paths.final_weights_path, result.height
+    original_materialize = compute.materialize_distance_weights
+
+    def materialize(*args, **kwargs):
+        writes.append(kwargs["overwrite"])
+        assert kwargs["overwrite"]
+        return original_materialize(*args, **kwargs)
 
     monkeypatch.setattr(compute, "materialize_distance_weights", materialize)
     fixture.build()

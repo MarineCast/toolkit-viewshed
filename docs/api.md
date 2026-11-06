@@ -123,12 +123,12 @@ result = process(
 ```
 
 Run IDs must be simple filename identifiers (no path separators, drive prefixes or traversal).
-Manifest collision checks run before any stage. `resume=True` does not override a different logical
-run; explicit `force=True` is required for manifest replacement. Complete resume validates the
-retained paired generation and present inputs before skipping. Partial resume executes stage cache
-checks and does not return `skipped=True` from output checksums alone.
+Manifest collision checks run before any stage. Use a new ID for a different configuration or
+stage selection. Full-workflow resume also validates the retained paired generation. A completed
+subset can resume when its current input fingerprints and expected output checksums match.
 
-The distance CLI commands reject `--limit` and `--start`; bound the configuration instead.
+The distance CLI commands accept `--start` as a zero-based offset into sorted source H3 cells and
+`--limit` as the maximum number of sources. A bounded build produces a subset for the selected role.
 `terrain-weight` retains intermediates and no longer advertises a redundant retention flag.
 Legacy vegetation support/ray commands remain available for advanced compatibility work; canonical
 land production uses matched bare-earth/canopy `terrain-weight` or the paired stage. Legacy output
@@ -141,9 +141,9 @@ or unavailable output permission hints, and does not certify scientific validity
 `ViewshedRequest` accepts an optional `WorkflowIdentity`. Without one, the service reads the
 configuration's `provenance` section and otherwise uses toolkit-generic defaults.
 
-Resume requires a complete manifest with matching configuration, maintained scientific algorithm
+Resume requires a successful manifest with matching configuration, maintained scientific algorithm
 versions, stage identity, current local input fingerprints, and full output checksums. A failed or
-partial manifest is not a resumable completed run. Changed input fingerprints, invalid/missing
+incomplete manifest requires explicit recovery. Changed input fingerprints, invalid/missing
 outputs, and older manifests without current fingerprints fail before stage execution.
 Recovery requires explicit `run_stage(..., StageInvocation(..., overwrite=True))` calls for the
 affected stages, followed by a **new run ID**. `force=True` cannot

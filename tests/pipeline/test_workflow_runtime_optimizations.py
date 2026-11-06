@@ -98,6 +98,10 @@ def test_cleanup_preserves_configured_inputs_and_obeys_cache_policy(tmp_path, po
     raw["run"] = {} if policy is None else {"cleanup_policy": policy}
     config.write_text(yaml.safe_dump(raw))
     _write_valid_static_outputs(config)
+    generation_receipt = paths.land_static_weights.parent / "viewshed-generation.json"
+    generation_receipt.write_text("generation receipt")
+    factor_receipt = paths.distance_weights.with_suffix(".parquet.producer.json")
+    factor_receipt.write_text("factor receipt")
     checkpoint = (
         paths.output_dir / "land/terrain_surfaces/bare_earth/partitions/source=land/cell.parquet"
     )
@@ -111,6 +115,8 @@ def test_cleanup_preserves_configured_inputs_and_obeys_cache_policy(tmp_path, po
     assert checkpoint.exists() == (policy != "compact")
     assert not scratch.exists()
     assert paths.source_target_lookup.exists() == (policy != "compact")
+    assert generation_receipt.read_text() == "generation receipt"
+    assert factor_receipt.exists() == (policy != "compact")
     assert paths.land_static_weights.exists() and paths.water_static_weights.exists()
 
 

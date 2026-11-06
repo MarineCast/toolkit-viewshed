@@ -57,6 +57,8 @@ from viewshed_toolkit._internal.data.parquet import (
     validate_parquet_schema,
 )
 
+from ..config.distance import DistanceWeightConfig
+from ..config.loader import resolve_existing_or_relative_path
 from ..config.paths import (
     DEFAULT_DEM_PATH_TEMPLATE,
     DEFAULT_LAND_H3_PATH_TEMPLATE,
@@ -68,7 +70,6 @@ from ..config.paths import (
     write_metadata_sidecar,
 )
 from ..config.schema import load_yaml
-from ..config.loader import resolve_existing_or_relative_path
 from ..contracts.artifacts import (
     FINAL_SCHEMAS,
     OBSERVATION_GEOMETRY_SCHEMA_VERSION,
@@ -81,8 +82,8 @@ from ..contracts.artifacts import (
     normalize_source_type,
 )
 from ..contracts.cleanup import (
-    cleanup_policy_from_raw,
     cleanup_output_tree,
+    cleanup_policy_from_raw,
     metadata_sidecars_for,
     static_cleanup_preserve_paths,
 )
@@ -92,13 +93,13 @@ from ..contracts.generation import (
     parquet_metadata,
     validate_generation_receipt,
 )
-from ..contracts.pairs import SOURCE_TYPES
 from ..contracts.lineage import (
     factor_contract,
     record_factor,
     validate_factor,
     validate_role_factors,
 )
+from ..contracts.pairs import SOURCE_TYPES
 
 
 def materialize_distance_weights(
@@ -107,6 +108,7 @@ def materialize_distance_weights(
     *,
     overwrite: bool,
     source_type: str = "land",
+    distance_config: DistanceWeightConfig | None = None,
 ) -> tuple[Path, int]:
     """Materialize the minimal distance-factor artifact for a source type."""
 
@@ -114,7 +116,9 @@ def materialize_distance_weights(
     paths = final_artifact_paths(config_path)
     output_path = paths.weights_path("distance_weights", source_type=source_type)
     raw, config_dir = load_yaml(config_path)
-    contract = factor_contract(raw, config_dir, source_type, "distance")
+    contract = factor_contract(
+        raw, config_dir, source_type, "distance", distance_config=distance_config
+    )
     for path in input_paths:
         validate_factor(path, contract)
 

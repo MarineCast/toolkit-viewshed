@@ -153,16 +153,15 @@ inputs. This is a measured reduction in hash calls, not a measured regional spee
 ## Manifest-backed paired orchestration
 
 `process(ViewshedRequest(...))` validates a simple run ID and checks manifest identity **before**
-execution or cleanup. Reusing an ID with different configuration/stages requires `force=True`;
-`resume=True` alone is not overwrite authorization. A same-identity invocation may refresh its
-manifest after normal cache-aware execution.
+execution or cleanup. A different configuration or stage selection requires a new run ID.
+A same-identity invocation can refresh its manifest after normal cache-aware execution.
 
 Complete-run resume validates the durable generation receipt, typed products, metadata and
 currently available input identity before accepting the stored output checksums. Permitted
 input pruning remains supported by the retained receipt. Invalid generation evidence fails
-without running stages or replacing the manifest. Partial runs have no equivalent complete
-generation contract, so resume re-enters stage-specific checks instead of skipping from a
-manifest checksum alone. No stage formulas or paired cleanup rules change.
+without running stages or replacing the manifest. A completed subset of stages can resume
+after verifying its current input fingerprints and expected output checksums. An interrupted
+or failed invocation requires explicit recovery.
 
 Partial-run manifests use schema version 3 to record canonical local input checksums, including
 missing inputs and shapefile sidecars. Partial resume rejects changed/missing input identity and

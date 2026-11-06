@@ -127,9 +127,12 @@ before a profile identity is calculated. See [distance products](distance-produc
 Use one bbox definition. `area: model_area` resolves the shared packaged OrcaCast SRKW domain.
 A custom region instead supplies a mapping at `region.bbox_wgs84`. Configure all input/output
 paths, including land and water polygons. Keep durable output separate from the work directory.
-Loading configuration remains read-only. Explicit shared-study selection retains the owning
-membership and artifact-checksum validation. A [component dry run](api.md) performs metadata
-inspection after that required configuration validation; it does not weaken shared-study checks.
+Loading configuration remains read-only. For released study geometry, set `shared_study.config_path`
+to the owner's checksum-pinned registry config. It selects the R7 `water_reporting`, `land_source`,
+and `water_source` memberships and verifies their physical context. Use `--study-config` or
+`MARINECAST_STUDY_CONFIG` for the separate [proposed-study reporting adapter](shared-study.md).
+Select one mode per run. A [component dry run](api.md) performs metadata inspection after
+configuration and membership validation.
 
 Standalone distance products require `paths.final_output_dir` outside `paths.output_dir`. This
 prevents the established complete-workflow cleanup from silently deleting durable pair distances

@@ -305,6 +305,7 @@ def expected_partition_metadata(app: AppConfig, *, refresh: bool = False) -> dic
         "terrain_partition_schema_version": TERRAIN_PARTITION_SCHEMA_VERSION,
         "source_type": _source_type_for_app(app),
     }
+    lookup_path = _area_lookup_path_for_app(app, require_exists=False)
     if _source_type_for_app(app) == "land":
         metadata["observer_ground_contract"] = "unflattened_land_observer_ground_v1"
         from ...prepare.area.raster_stack import (
@@ -330,7 +331,6 @@ def expected_partition_metadata(app: AppConfig, *, refresh: bool = False) -> dic
                     if Path(path).exists()
                     else {"unavailable": str(path)}
                 )
-        lookup_path = _area_lookup_path_for_app(app, require_exists=False)
         signatures["source_target_lookup"] = (
             _canonical_dataset_signature(lookup_path)
             if lookup_path.exists()
@@ -360,7 +360,9 @@ def expected_partition_metadata(app: AppConfig, *, refresh: bool = False) -> dic
         metadata["observer_height_class"] = str(app.observer_height_class or "default")
     from ...contracts.generation import byte_checksum
 
-    metadata["candidate_lookup_sha256"] = byte_checksum(_area_lookup_path_for_app(app))
+    metadata["candidate_lookup_sha256"] = (
+        byte_checksum(lookup_path) if lookup_path.is_file() else None
+    )
     return metadata
 
 
@@ -630,6 +632,7 @@ def _water_terrain_domains_for_app(app: AppConfig) -> domains.DomainGeometries:
     domain_geometries = domains.load_land_water_domains(runtime, extent="target")
     if support is not None:
         from dataclasses import replace
+
         from ...config.reporting import read_polygon
 
         domain_geometries = replace(

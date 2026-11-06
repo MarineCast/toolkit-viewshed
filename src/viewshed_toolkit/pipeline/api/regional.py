@@ -20,7 +20,6 @@ from ..config import AppConfig, apply_source_type_policy, load_app_config
 from ..config.datasets import DatasetsConfig
 from ..config.paths import bbox_from_config
 from ..config.schema import load_yaml_config
-
 from ..contracts.artifacts import final_artifact_paths_from_raw
 from ..contracts.components import cache_matches, component_path, component_root, provenance
 from ..contracts.distance import pair_distance_path
@@ -438,7 +437,9 @@ def validate_region(
     canonical = load_yaml_config(default_config_path(), apply_study=False)
     bbox = bbox_from_config(app.raw_config)
     matches_canonical = bbox == bbox_from_config(canonical)
-    explicit_case_study = bool({"case_study", "marinecast_study", "shared_study"} & app.raw_config.keys())
+    explicit_case_study = bool(
+        {"case_study", "marinecast_study", "shared_study"} & app.raw_config.keys()
+    )
     if not matches_canonical and not explicit_case_study:
         raise ValueError("Regional validation requires the canonical OrcaCast SRKW model_area bbox")
     if source_type not in {None, "land", "water"}:
