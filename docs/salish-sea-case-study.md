@@ -1,5 +1,10 @@
 # Salish Sea: Columbia River to northern Vancouver Island
 
+The [completed November 5, 2026 regional run](reports/full-regional-run-2026-11-05.md) used
+pinned shared-study membership and separately qualified US and Canadian inputs. Its validated
+delivery is in the MarineCast workspace's `Data/Viewshed`. The instructions below describe
+the standalone case-study recipe and its own source and output configuration.
+
 The case study uses `configs/salish_sea_case_study.yaml`, with bounds 128.6°W–121.6°W and
 46.0°N–51.1°N. The configured projected 31 km input buffer supports the 30 km visibility radius.
 This intentionally extends beyond the separate OrcaCast `model_area` default; the packaged default

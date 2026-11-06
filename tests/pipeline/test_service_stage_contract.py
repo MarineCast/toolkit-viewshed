@@ -135,6 +135,7 @@ def test_resume_requires_exact_stage_signature_paths_and_checksums(tmp_path: Pat
         workflow="human.viewshed",
         config_hash=config_hash,
         resolved_config={},
+        input_fingerprints={},
         outputs=refs,
         stage_signature=signature,
     ).write(manifest_path)
@@ -145,6 +146,7 @@ def test_resume_requires_exact_stage_signature_paths_and_checksums(tmp_path: Pat
         config_hash=config_hash,
         stage_signature=signature,
         expected_paths=(first.resolve(), second.resolve()),
+        input_fingerprints={},
     )
     assert resumed is not None
 
@@ -156,6 +158,7 @@ def test_resume_requires_exact_stage_signature_paths_and_checksums(tmp_path: Pat
             config_hash=config_hash,
             stage_signature=signature,
             expected_paths=(first.resolve(), second.resolve()),
+            input_fingerprints={},
         )
         is None
     )

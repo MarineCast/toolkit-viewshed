@@ -77,10 +77,13 @@ The explicit component workflow supplements the existing paired production workf
 |---|---|---|
 | Main API | `run_viewshed` / `process` | `run_components` / `run_component_stage` |
 | Durable outputs | Compact legacy final outputs | Separate `components/` namespace |
-| Automatic cleanup | After successful complete execution | None |
+| Automatic cleanup | Validated scratch cleanup; reusable caches retained by default | None |
 | Land/water promotion | Rollback-safe paired promotion | Per-role manifests; no combined atomic generation pointer |
 
 ```bash
+# Inspect prerequisites and planned work without executing stages:
+viewshed-toolkit build static --config configs/salish_sea.yaml --source-type land --run-id land-static --dry-run
+
 viewshed-toolkit stage download-dem --config configs/salish_sea.yaml
 viewshed-toolkit stage download-chm --config configs/salish_sea.yaml
 viewshed-toolkit stage prepare-dem --config configs/salish_sea.yaml
@@ -90,16 +93,23 @@ viewshed-toolkit stage prepare-chm --config configs/salish_sea.yaml
 viewshed-toolkit build dem --config configs/salish_sea.yaml --run-id dem
 viewshed-toolkit build chm --config configs/salish_sea.yaml --run-id chm
 viewshed-toolkit build distance --config configs/salish_sea.yaml --run-id distance
-viewshed-toolkit build all --config configs/salish_sea.yaml --source-type land --run-id land
+viewshed-toolkit build static --config configs/salish_sea.yaml --source-type land --run-id land-static
+viewshed-toolkit build all --config configs/salish_sea.yaml --source-type land --run-id land-maps
 viewshed-toolkit build all --config configs/salish_sea.yaml --source-type water --run-id water
 ```
 
-**Water dependency caveat:** `build all --source-type water` currently resolves both DEM and CHM
-acquisition and preparation through the shared graph. The opaque-land water implementation itself
-is raster-free; after preparing its geometry/lookup inputs, use exact `stage` commands such as
-`stage build-dem-weights --source-type water` when avoiding raster dependencies is required.
-`build distance` remains raster-independent. See [pipeline stages](docs/pipelines.md) for the
-complete contract.
+`build static` finishes and validates the selected role's static table without exporting maps;
+`build all` also exports the factor maps. Water builds use geometry and the opaque-land model,
+so their dependency plans omit DEM/CHM acquisition and preparation. `build distance` remains
+raster-independent for both roles. When a land build needs both DEM and CHM weights, it shares
+batch raster preparation while retaining the independent component outputs and stage commands.
+See [pipeline stages](docs/pipelines.md) for the complete contract.
+
+Start with `--dry-run` to inspect the planned stages, inputs, output roots, backend capabilities,
+resource snapshot, and run-ID conflicts without downloading or writing products. It checks
+readable metadata; existing caches remain unverified until the build validates them. Normal
+configuration validation still checks configured shared-study identities. A ready plan is not
+proof of provider availability, valid-data coverage, or a regional runtime estimate.
 
 Distance can also be reused as a first-class product. Build the role-specific pair distances once,
 then create any number of content-addressed attenuation profiles without geometry or rasters:
@@ -119,6 +129,11 @@ coverage, and cache identity.
 it can download regional data and run substantial computation. Geometry inputs must already exist.
 Use a dedicated configuration/output directory for a new regional run. `--overwrite` rebuilds
 selected products; unchanged stages validate fingerprints and checksums before reuse.
+Legacy `process(..., resume=True)` requires a complete, matching manifest, current input
+fingerprints, and valid output checksums. Old manifests or changed inputs fail closed: rebuild
+affected stages explicitly with `overwrite=True`, then use a new run ID. `force=True` does not
+bypass these checks or rebuild scientific stage caches.
+See [cache recovery](docs/pipelines.md#caching-and-failures).
 
 ## What the components mean
 
@@ -150,11 +165,19 @@ maps/                    Static target-support HTML maps
 Prepared DEM/CHM, source cells, pair lookup, and scratch partitions use the existing configured
 paths. Component stages never clean these directories implicitly. The earlier
 `run_viewshed`/`process` workflow still produces its original compact final contracts and retains
-its existing cleanup behavior; see [API](docs/api.md) and [pipelines](docs/pipelines.md).
+its paired promotion guarantees. Reusable caches are retained by default after success;
+`run.cleanup_policy: compact` selects compact cleanup. Both protect configured source inputs.
+See [API](docs/api.md), [pipelines](docs/pipelines.md), and the
+[bounded workflow timing](docs/reports/workflow-runtime-2026-11-04.md).
 
 ## Columbia River to northern Vancouver Island
 
-The regional case study uses `configs/salish_sea_case_study.yaml`. Its `case_study` section
+The November 5, 2026 [completed regional run](docs/reports/full-regional-run-2026-11-05.md)
+produced validated land and water static weights and observation geometry for 13,461 native
+R7 water targets. The four tables and producer metadata are available in the MarineCast
+workspace under `Data/Viewshed`. The measured workflow took 3h 4m 9s with retained inputs.
+
+The standalone regional case-study recipe uses `configs/salish_sea_case_study.yaml`. Its `case_study` section
 creates `analysis/salish_sea`; all raster inputs, intermediate data, weights, aggregates, maps,
 and run logs are stored under `data/salish_sea`. The HTML analysis report lives in the analysis
 folder. This domain extends beyond the separate canonical OrcaCast model-area configuration.
@@ -202,3 +225,12 @@ are not redistributed with the package.
 Optional [shared-study selection](docs/api.md#explicit-coastal-shared-study) consumes pinned native
 R7 target and separate observer-source memberships. It is independent of sibling checkouts and
 retains the existing standalone configuration workflow.
+
+The [2026-11-04 regional US/Canadian qualification and benchmark](docs/reports/regional-qualification-2026-11-04.md)
+records retained regional DEM/canopy inputs, zero required height gaps, unchanged 30 m/R7 sampling,
+and a 144-source paired benchmark. The conditional steady land-LOS estimate applies to that
+benchmark. The completed-run report above records the later end-to-end measurement.
+
+The [inland-water elevation correction](docs/reports/inland-water-elevation-2026-11-04.md)
+preserves lake/river DEM heights and requires explicit marine evidence for sea-level assignment.
+Its same-cohort paired rerun supersedes the previous timing and inland-water limitation.

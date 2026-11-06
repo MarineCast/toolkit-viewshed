@@ -19,6 +19,7 @@ from .pipeline.api import (
     validate_distance_product,
 )
 from .pipeline.api.components import run_component_stage, run_components
+from .pipeline.api.regional import plan_components
 from .pipeline.config import AppConfig, load_app_config
 from .pipeline.contracts import WorkflowIdentity
 
@@ -39,6 +40,7 @@ __all__ = [
     "load_app_config",
     "load_study_config",
     "load_study_membership",
+    "plan_components",
     "process",
     "run_component_stage",
     "run_components",
