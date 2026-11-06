@@ -19,6 +19,8 @@ def _cmd_distance(args: argparse.Namespace) -> None:
         source_type=args.source,
         overwrite=args.overwrite,
         combine=args.combine,
+        limit=args.limit,
+        start=args.start,
         clean_intermediates=args.clean_intermediates,
     )
     _print_mapping(result.get("combined"))
