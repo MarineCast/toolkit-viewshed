@@ -32,11 +32,19 @@ def download_dataset(
         if dataset != "chm" or settings.provider != "global_canopy_height" or settings.assets:
             raise ValueError("land_tiles_only requires discovered global canopy tiles")
         import geopandas as gpd
+        from pyogrio import read_info
+        from pyproj import Transformer
         from shapely.geometry import box
 
         from ..prepare.vegetation.sources import eth_tile_bounds
 
-        land = gpd.read_file(app.paths.land_polygon_path, bbox=acquisition_bbox).to_crs(4326)
+        land_path = app.paths.land_polygon_path
+        land_crs = read_info(land_path)["crs"]
+        west, south, east, north = acquisition_bbox
+        source_bounds = Transformer.from_crs(4326, land_crs, always_xy=True).transform_bounds(
+            west, south, east, north, densify_pts=21
+        )
+        land = gpd.read_file(land_path, bbox=source_bounds).to_crs(4326)
         land.geometry = land.geometry.make_valid().intersection(box(*acquisition_bbox))
         selected = []
         for asset in assets:

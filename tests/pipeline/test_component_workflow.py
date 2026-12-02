@@ -430,13 +430,17 @@ def test_component_dem_is_invariant_to_larger_batches(tmp_path):
     np.testing.assert_allclose(before["weight_terrain"], after["weight_terrain"], rtol=0, atol=1e-7)
 
 
-def test_canopy_discovery_excludes_only_tiles_without_mapped_land(tmp_path, monkeypatch):
+@pytest.mark.parametrize("land_crs", [4326, 32610])
+def test_canopy_discovery_excludes_only_tiles_without_mapped_land(tmp_path, monkeypatch, land_crs):
     from viewshed_toolkit.pipeline.api import acquisition
     from viewshed_toolkit.pipeline.contracts.components import component_root
     from viewshed_toolkit.pipeline.providers.base import DownloadResult
 
     config = coastal_fixture(tmp_path)
     raw = yaml.safe_load(config.read_text())
+    land_path = tmp_path / "land.gpkg"
+    gpd.read_file(raw["paths"]["land_polygon_path"]).to_crs(land_crs).to_file(land_path)
+    raw["paths"]["land_polygon_path"] = str(land_path)
     raw["datasets"]["chm"] = {
         "provider": "global_canopy_height",
         "version": "2020",

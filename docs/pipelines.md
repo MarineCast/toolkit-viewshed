@@ -19,6 +19,8 @@ policy and the explicit `compact` alternative. Both protect configured sources.
 
 ## Explicit component stages
 
+Land-only canopy discovery transforms the WGS84 acquisition bounds into the land layer’s CRS for the spatial read. Tile intersections use WGS84 geometries.
+
 | Stage | Required upstream inputs / effect |
 |---|---|
 | resolve-area | Validate provider/composition settings; record configured AOI |
